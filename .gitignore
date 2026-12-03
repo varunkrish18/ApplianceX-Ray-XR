@@ -1,0 +1,20 @@
+# Node / Vite frontend
+frontend/node_modules/
+frontend/dist/
+.env
+.env.*
+
+# Java / Maven / Spring Boot backend
+backend/target/
+backend/data/
+*.log
+
+# Python / Blender pipeline
+**/__pycache__/
+*.pyc
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

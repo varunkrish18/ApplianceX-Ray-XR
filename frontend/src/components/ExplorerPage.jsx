@@ -1,0 +1,332 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { ArrowLeft, AlertTriangle, Info, ChevronRight } from 'lucide-react';
+import { applianceApi } from '../services/api.js';
+import {
+  indexHierarchy,
+  getBreadcrumbChain,
+  getAllAssemblyIds,
+  getDescendantIds
+} from '../engine/hierarchyEngine.js';
+import ApplianceViewport3D from './ApplianceViewport3D.jsx';
+import HierarchyTreePanel from './HierarchyTreePanel.jsx';
+import ComponentInfoPanel from './ComponentInfoPanel.jsx';
+import DisassemblyToolbar from './DisassemblyToolbar.jsx';
+
+export default function ExplorerPage({
+  modelId,
+  requestedManufacturer,
+  requestedModelNumber,
+  onBack
+}) {
+  const [payload, setPayload] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  const [selectedId, setSelectedId] = useState(null);
+  const [expandedIds, setExpandedIds] = useState(() => new Set());
+  const [extractedIds, setExtractedIds] = useState(() => new Set());
+  const [showConnections, setShowConnections] = useState(true);
+  const [focusTrigger, setFocusTrigger] = useState(0);
+  const [resetCameraTrigger, setResetCameraTrigger] = useState(0);
+
+  useEffect(() => {
+    let cancelled = false;
+    async function loadExploration() {
+      setLoading(true);
+      setError('');
+      try {
+        const data = await applianceApi.fetchExplorationPayload(
+          modelId,
+          requestedManufacturer,
+          requestedModelNumber
+        );
+        if (!cancelled) {
+          setPayload(data);
+          setSelectedId(data.rootComponent?.id || null);
+          setExpandedIds(new Set());
+          setExtractedIds(new Set());
+          setFocusTrigger(0);
+          setResetCameraTrigger(1);
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setError(err.message || 'Failed to load 3D appliance hierarchy.');
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    }
+    loadExploration();
+    return () => {
+      cancelled = true;
+    };
+  }, [modelId, requestedManufacturer, requestedModelNumber]);
+
+  const hierarchyIndex = useMemo(() => {
+    if (!payload?.rootComponent) {
+      return { byId: new Map(), byNodeName: new Map(), allNodes: [] };
+    }
+    return indexHierarchy(payload.rootComponent);
+  }, [payload]);
+
+  const selectedNode = selectedId ? hierarchyIndex.byId.get(selectedId) : null;
+  const breadcrumbs = useMemo(() => {
+    if (!selectedId) return [];
+    return getBreadcrumbChain(hierarchyIndex.byId, selectedId);
+  }, [hierarchyIndex, selectedId]);
+
+  const explodeNode = (targetId) => {
+    const node = hierarchyIndex.byId.get(targetId);
+    if (!node) return;
+    const hasChildren = Array.isArray(node.children) && node.children.length > 0;
+
+    setExtractedIds((prev) => {
+      const next = new Set(prev);
+      if (node.hierarchyLevel === 1) {
+        next.add(node.id);
+      }
+      return next;
+    });
+
+    if (hasChildren) {
+      setExpandedIds((prev) => {
+        const next = new Set(prev);
+        next.add(node.id);
+        return next;
+      });
+    }
+    setSelectedId(node.id);
+    setFocusTrigger((c) => c + 1);
+  };
+
+  const collapseNode = (targetId) => {
+    const node = hierarchyIndex.byId.get(targetId);
+    if (!node) return;
+
+    // If leaf node is selected, collapse its parent assembly
+    const assemblyToCollapse =
+      node.children && node.children.length > 0
+        ? node
+        : node.parentId
+          ? hierarchyIndex.byId.get(node.parentId)
+          : null;
+
+    if (!assemblyToCollapse) return;
+
+    const descendantIds = getDescendantIds(assemblyToCollapse);
+    setExpandedIds((prev) => {
+      const next = new Set(prev);
+      next.delete(assemblyToCollapse.id);
+      descendantIds.forEach((id) => next.delete(id));
+      return next;
+    });
+    setExtractedIds((prev) => {
+      const next = new Set(prev);
+      next.delete(assemblyToCollapse.id);
+      descendantIds.forEach((id) => next.delete(id));
+      return next;
+    });
+  };
+
+  const handleToggleExpandNode = (nodeId) => {
+    const isCurrentlyExpanded = expandedIds.has(nodeId) || extractedIds.has(nodeId);
+    if (isCurrentlyExpanded) {
+      collapseNode(nodeId);
+    } else {
+      explodeNode(nodeId);
+    }
+  };
+
+  const handleExplodeButton = () => {
+    if (!selectedNode) return;
+    // If root is selected, explode all level-1 assemblies
+    if (selectedNode.hierarchyLevel === 0) {
+      const level1Ids = (selectedNode.children || []).map((c) => c.id);
+      setExtractedIds(new Set(level1Ids));
+      setExpandedIds(new Set([selectedNode.id]));
+      setResetCameraTrigger((c) => c + 1);
+      return;
+    }
+    explodeNode(selectedNode.id);
+  };
+
+  const handleCollapseButton = () => {
+    if (!selectedNode) return;
+    collapseNode(selectedNode.id);
+  };
+
+  const handleReset = () => {
+    setExpandedIds(new Set());
+    setExtractedIds(new Set());
+    if (payload?.rootComponent?.id) {
+      setSelectedId(payload.rootComponent.id);
+    }
+    setResetCameraTrigger((c) => c + 1);
+  };
+
+  const handleFocus = () => {
+    if (selectedId) {
+      setFocusTrigger((c) => c + 1);
+    }
+  };
+
+  const handleBackLevel = () => {
+    if (!selectedNode?.parentId) return;
+    collapseNode(selectedNode.id);
+    setSelectedId(selectedNode.parentId);
+    setFocusTrigger((c) => c + 1);
+  };
+
+  const handleExpandAll = () => {
+    const allAsmIds = getAllAssemblyIds(hierarchyIndex.allNodes);
+    const level1Ids = (payload?.rootComponent?.children || []).map((c) => c.id);
+    setExpandedIds(new Set(allAsmIds));
+    setExtractedIds(new Set(level1Ids));
+    setResetCameraTrigger((c) => c + 1);
+  };
+
+  const handleDoubleClickComponent = (compId) => {
+    setSelectedId(compId);
+    setFocusTrigger((c) => c + 1);
+  };
+
+  if (loading) {
+    return (
+      <div className="explorer-loading-screen">
+        <div className="loading-card">Loading 3D hierarchy and GLB geometry...</div>
+      </div>
+    );
+  }
+
+  if (error || !payload) {
+    return (
+      <div className="explorer-loading-screen">
+        <div className="status-banner status-banner-error">
+          <AlertTriangle size={18} />
+          <span>{error || 'Unable to load model.'}</span>
+          <button type="button" className="btn-secondary" onClick={onBack}>
+            Back to Selection
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  const canExplode =
+    selectedNode &&
+    (selectedNode.hierarchyLevel === 0 || (selectedNode.children && selectedNode.children.length > 0));
+  const canCollapse =
+    selectedNode &&
+    (expandedIds.has(selectedNode.id) ||
+      extractedIds.has(selectedNode.id) ||
+      (selectedNode.parentId &&
+        (expandedIds.has(selectedNode.parentId) || extractedIds.has(selectedNode.parentId))));
+
+  return (
+    <div className="explorer-shell">
+      <header className="explorer-topbar">
+        <div className="topbar-left">
+          <button type="button" className="btn-back" onClick={onBack}>
+            <ArrowLeft size={16} />
+            <span>Back to Appliance Selection</span>
+          </button>
+
+          <div className="topbar-title-group">
+            <span className="topbar-category">{payload.model.categoryName}</span>
+            <h1>{payload.model.displayName}</h1>
+          </div>
+        </div>
+
+        <div className="topbar-right">
+          {payload.model.isGeneric ? (
+            <span className="badge-generic" title={payload.provenanceNotice}>
+              GENERIC EDUCATIONAL MODEL
+            </span>
+          ) : (
+            <span className="badge-exact">EXACT 3D MODEL</span>
+          )}
+        </div>
+      </header>
+
+      <div className="provenance-strip">
+        <Info size={14} />
+        <span>{payload.provenanceNotice}</span>
+        {payload.model.asset?.sourceDescription && (
+          <span className="asset-source-inline"> • Asset: {payload.model.asset.fileName}</span>
+        )}
+      </div>
+
+      <div className="explorer-workspace">
+        <HierarchyTreePanel
+          rootComponent={payload.rootComponent}
+          totalComponents={payload.totalComponents}
+          maxDepth={payload.maxDepth}
+          selectedId={selectedId}
+          expandedIds={expandedIds}
+          extractedIds={extractedIds}
+          onSelect={setSelectedId}
+          onToggleExpandNode={handleToggleExpandNode}
+        />
+
+        <main className="viewport-column">
+          <div className="breadcrumb-bar" aria-label="Assembly breadcrumb">
+            {breadcrumbs.map((crumb, idx) => (
+              <React.Fragment key={crumb.id}>
+                {idx > 0 && <ChevronRight size={13} className="crumb-sep" />}
+                <button
+                  type="button"
+                  className={`crumb-btn ${crumb.id === selectedId ? 'active' : ''}`}
+                  onClick={() => {
+                    setSelectedId(crumb.id);
+                    setFocusTrigger((c) => c + 1);
+                  }}
+                >
+                  {crumb.name}
+                </button>
+              </React.Fragment>
+            ))}
+          </div>
+
+          <ApplianceViewport3D
+            assetUrl={payload.model.asset.assetUrl}
+            hierarchyIndex={hierarchyIndex}
+            selectedId={selectedId}
+            expandedIds={expandedIds}
+            extractedIds={extractedIds}
+            showConnections={showConnections}
+            focusTrigger={focusTrigger}
+            resetCameraTrigger={resetCameraTrigger}
+            onSelectComponent={setSelectedId}
+            onDoubleClickComponent={handleDoubleClickComponent}
+          />
+
+          <DisassemblyToolbar
+            selectedNode={selectedNode}
+            canGoBack={Boolean(selectedNode?.parentId)}
+            canExplode={Boolean(canExplode)}
+            canCollapse={Boolean(canCollapse)}
+            showConnections={showConnections}
+            onExplode={handleExplodeButton}
+            onCollapse={handleCollapseButton}
+            onReset={handleReset}
+            onFocus={handleFocus}
+            onBackLevel={handleBackLevel}
+            onExpandAll={handleExpandAll}
+            onToggleConnections={() => setShowConnections((v) => !v)}
+          />
+        </main>
+
+        <ComponentInfoPanel
+          selectedNode={selectedNode}
+          hierarchyIndex={hierarchyIndex}
+          isGenericModel={payload.model.isGeneric}
+          onSelectComponent={(id) => {
+            setSelectedId(id);
+            setFocusTrigger((c) => c + 1);
+          }}
+          onExplodeSelected={explodeNode}
+        />
+      </div>
+    </div>
+  );
+}
