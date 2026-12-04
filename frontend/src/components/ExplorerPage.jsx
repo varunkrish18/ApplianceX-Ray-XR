@@ -28,6 +28,7 @@ export default function ExplorerPage({
   const [showConnections, setShowConnections] = useState(true);
   const [focusTrigger, setFocusTrigger] = useState(0);
   const [resetCameraTrigger, setResetCameraTrigger] = useState(0);
+  const [tourActive, setTourActive] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -68,6 +69,34 @@ export default function ExplorerPage({
     }
     return indexHierarchy(payload.rootComponent);
   }, [payload]);
+
+  // Guided Teardown Tour Effect
+  useEffect(() => {
+    if (!tourActive || !hierarchyIndex.allNodes.length) return;
+    const tourNodes = hierarchyIndex.allNodes.filter((n) => n.hierarchyLevel <= 2);
+    let step = 0;
+    const timer = setInterval(() => {
+      if (step >= tourNodes.length) {
+        setTourActive(false);
+        setExpandedIds(new Set());
+        setExtractedIds(new Set());
+        setResetCameraTrigger((c) => c + 1);
+        return;
+      }
+      const target = tourNodes[step];
+      if (target.hierarchyLevel === 1) {
+        setExtractedIds((prev) => new Set(prev).add(target.id));
+        setExpandedIds((prev) => new Set(prev).add(target.id));
+      } else if (target.hierarchyLevel === 2 && target.children?.length > 0) {
+        setExpandedIds((prev) => new Set(prev).add(target.id));
+      }
+      setSelectedId(target.id);
+      setFocusTrigger((c) => c + 1);
+      step += 1;
+    }, 2800);
+
+    return () => clearInterval(timer);
+  }, [tourActive, hierarchyIndex]);
 
   const selectedNode = selectedId ? hierarchyIndex.byId.get(selectedId) : null;
   const breadcrumbs = useMemo(() => {
@@ -289,15 +318,24 @@ export default function ExplorerPage({
 
           <ApplianceViewport3D
             assetUrl={payload.model.asset.assetUrl}
+            categorySlug={payload.model.categorySlug}
             hierarchyIndex={hierarchyIndex}
             selectedId={selectedId}
             expandedIds={expandedIds}
             extractedIds={extractedIds}
             showConnections={showConnections}
+            tourActive={tourActive}
+            onToggleTour={() => setTourActive((v) => !v)}
             focusTrigger={focusTrigger}
             resetCameraTrigger={resetCameraTrigger}
-            onSelectComponent={setSelectedId}
-            onDoubleClickComponent={handleDoubleClickComponent}
+            onSelectComponent={(id) => {
+              setTourActive(false);
+              setSelectedId(id);
+            }}
+            onDoubleClickComponent={(id) => {
+              setTourActive(false);
+              handleDoubleClickComponent(id);
+            }}
           />
 
           <DisassemblyToolbar

@@ -9,10 +9,13 @@ import {
   Line,
   useGLTF
 } from '@react-three/drei';
+import { EffectComposer, Bloom, Vignette } from '@react-three/postprocessing';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { Play, Pause, Scissors, Compass } from 'lucide-react';
 import { computeNodeTargetOffset } from '../engine/hierarchyEngine.js';
 import { enhanceMaterialForRealism } from '../engine/pbrMaterials.js';
+import { computeTelemetry, getDefaultSimSpeed, getNodeSpinRule } from '../engine/simulationEngine.js';
 
 function RealLifeRoomEnvironment() {
   const { gl, scene } = useThree();
@@ -45,8 +48,27 @@ function resolveComponentFromObject(obj, byNodeName) {
   return null;
 }
 
+function isCutawayTarget(nodeName) {
+  const n = (nodeName || '').toLowerCase();
+  return (
+    n.includes('cabinet') ||
+    n.includes('top_worktop') ||
+    n.includes('front_panel') ||
+    n.includes('porthole_frame') ||
+    n.includes('rear_service') ||
+    n.includes('outer_tub') ||
+    n.includes('insulated_shell') ||
+    n.includes('door') ||
+    n.includes('comp_shell') ||
+    n.includes('bezel') ||
+    n.includes('enclosure') ||
+    n.includes('intake_grille')
+  );
+}
+
 function ApplianceSceneContent({
   assetUrl,
+  categorySlug,
   hierarchyIndex,
   selectedId,
   expandedIds,
@@ -54,10 +76,14 @@ function ApplianceSceneContent({
   showConnections,
   xrayMode,
   wireframeMode,
+  isRunning,
+  simSpeed,
+  cutawayPct,
   focusTrigger,
   resetCameraTrigger,
   onSelectComponent,
-  onDoubleClickComponent
+  onDoubleClickComponent,
+  onTelemetryTick
 }) {
   const gltf = useGLTF(assetUrl);
   const { camera } = useThree();
@@ -65,7 +91,12 @@ function ApplianceSceneContent({
   const [hoveredNode, setHoveredNode] = useState(null);
   const [connectionLines, setConnectionLines] = useState([]);
 
-  // Clone scene and apply procedural PBR material realism
+  const clipPlane = useMemo(() => new THREE.Plane(new THREE.Vector3(-1, 0, 0), 10), []);
+  const spinAngleRef = useRef(0);
+  const simClockRef = useRef(0);
+  const lastHudUpdateRef = useRef(0);
+
+  // Clone scene, apply PBR materials, and cache rest positions + geometric pivots
   const sceneRoot = useMemo(() => {
     const cloned = gltf.scene.clone(true);
     cloned.traverse((obj) => {
@@ -89,16 +120,39 @@ function ApplianceSceneContent({
 
   const nodeObjectMap = useMemo(() => {
     const map = new Map();
+    sceneRoot.updateMatrixWorld(true);
     sceneRoot.traverse((obj) => {
       if (obj.name && hierarchyIndex.byNodeName.has(obj.name)) {
         if (!obj.userData.restPos) {
           obj.userData.restPos = obj.position.clone();
+        }
+        // Compute local geometric center pivot for accurate shaft spinning
+        if (!obj.userData.localPivot) {
+          const box = new THREE.Box3().setFromObject(obj);
+          const worldCenter = new THREE.Vector3();
+          if (!box.isEmpty()) {
+            box.getCenter(worldCenter);
+            if (obj.parent) {
+              obj.parent.worldToLocal(worldCenter);
+            }
+          }
+          obj.userData.localPivot = worldCenter;
         }
         map.set(obj.name, obj);
       }
     });
     return map;
   }, [sceneRoot, hierarchyIndex]);
+
+  // Update hardware clipping plane from cutawayPct (0..100)
+  useEffect(() => {
+    if (cutawayPct <= 0) {
+      clipPlane.constant = 10; // Disabled
+    } else {
+      // Slice smoothly from X = +0.72 down to -0.55
+      clipPlane.constant = 0.72 - (cutawayPct / 100) * 1.27;
+    }
+  }, [cutawayPct, clipPlane]);
 
   const cameraAnimRef = useRef({
     active: false,
@@ -153,7 +207,7 @@ function ApplianceSceneContent({
     return set;
   }, [selectedNode]);
 
-  // Subtle CAD emissive highlight + X-Ray Shell & Wireframe modes
+  // Apply X-Ray Shell, Wireframe, Cutaway Clipping Plane, and CAD Selection Highlights
   useEffect(() => {
     sceneRoot.traverse((obj) => {
       if (!obj.isMesh || !obj.material) return;
@@ -165,23 +219,22 @@ function ApplianceSceneContent({
       const origEmissive = obj.userData.origEmissive || new THREE.Color(0x000000);
       const origIntensity = obj.userData.origEmissiveIntensity ?? 0;
 
-      // X-Ray Shell: make level-1 outer enclosures/cabinets translucent so internal parts shine through
-      const nodeName = (ownerComp?.objectNodeName || '').toLowerCase();
-      const isOuterShell =
-        nodeName.includes('cabinet') ||
-        nodeName.includes('top_worktop') ||
-        nodeName.includes('front_panel') ||
-        nodeName.includes('porthole_frame') ||
-        nodeName.includes('rear_service') ||
-        nodeName.includes('insulated_shell') ||
-        nodeName.includes('door') ||
-        nodeName.includes('bezel') ||
-        nodeName.includes('enclosure') ||
-        nodeName.includes('intake_grille');
+      const nodeName = ownerComp?.objectNodeName || '';
+      const shellTarget = isCutawayTarget(nodeName);
 
-      if (xrayMode && isOuterShell && !isSelected) {
+      // Hardware Cutaway Clipping Plane
+      if (cutawayPct > 0 && shellTarget) {
+        obj.material.clippingPlanes = [clipPlane];
+        obj.material.clipShadows = true;
+        obj.material.side = THREE.DoubleSide;
+      } else {
+        obj.material.clippingPlanes = null;
+        obj.material.clipShadows = false;
+      }
+
+      if (xrayMode && shellTarget && !isSelected) {
         obj.material.transparent = true;
-        obj.material.opacity = 0.18;
+        obj.material.opacity = 0.16;
         obj.material.depthWrite = false;
       } else {
         obj.material.transparent = obj.userData.origTransparent ?? false;
@@ -206,22 +259,93 @@ function ApplianceSceneContent({
       }
       obj.material.needsUpdate = true;
     });
-  }, [sceneRoot, hierarchyIndex, selectedId, hoveredNode, connectedIds, showConnections, xrayMode, wireframeMode]);
+  }, [
+    sceneRoot,
+    hierarchyIndex,
+    selectedId,
+    hoveredNode,
+    connectedIds,
+    showConnections,
+    xrayMode,
+    wireframeMode,
+    cutawayPct,
+    clipPlane
+  ]);
 
-  useFrame((_, delta) => {
-    const damp = 1 - Math.exp(-8.5 * Math.min(delta, 0.05));
+  useFrame((_, rawDelta) => {
+    const delta = Math.min(rawDelta, 0.05);
+    const damp = 1 - Math.exp(-8.5 * delta);
+
+    if (isRunning) {
+      simClockRef.current += delta;
+      spinAngleRef.current += delta * (1.5 + simSpeed * 14.0);
+    }
+
+    // Throttle React telemetry HUD updates to ~10 Hz
+    if (simClockRef.current - lastHudUpdateRef.current > 0.1 || !isRunning) {
+      if (isRunning || lastHudUpdateRef.current >= 0) {
+        lastHudUpdateRef.current = isRunning ? simClockRef.current : -1;
+        onTelemetryTick(computeTelemetry(categorySlug, isRunning, simSpeed, simClockRef.current));
+      }
+    }
 
     hierarchyIndex.allNodes.forEach((node) => {
       const obj = nodeObjectMap.get(node.objectNodeName);
       if (!obj || !obj.userData.restPos) return;
+
       const [dx, dy, dz] = computeNodeTargetOffset(node, expandedIds, extractedIds);
-      const targetX = obj.userData.restPos.x + dx;
-      const targetY = obj.userData.restPos.y + dy;
+      let targetX = obj.userData.restPos.x + dx;
+      let targetY = obj.userData.restPos.y + dy;
       const targetZ = obj.userData.restPos.z + dz;
 
-      obj.position.x += (targetX - obj.position.x) * damp;
-      obj.position.y += (targetY - obj.position.y) * damp;
-      obj.position.z += (targetZ - obj.position.z) * damp;
+      // Subtle mechanical suspension oscillation & reciprocating piston
+      if (isRunning) {
+        if (node.objectNodeName === 'wm_drum_assembly') {
+          const vib = 0.0022 * simSpeed;
+          targetX += Math.sin(simClockRef.current * 24) * vib;
+          targetY += Math.cos(simClockRef.current * 24) * vib;
+        } else if (node.objectNodeName === 'rf_comp_piston_crank') {
+          targetX += Math.sin(simClockRef.current * (10 + simSpeed * 18)) * 0.012;
+        }
+      }
+
+      // Smoothly damp base disassembly position
+      if (!obj.userData.currentOffset) {
+        obj.userData.currentOffset = new THREE.Vector3(targetX, targetY, targetZ);
+      } else {
+        obj.userData.currentOffset.x += (targetX - obj.userData.currentOffset.x) * damp;
+        obj.userData.currentOffset.y += (targetY - obj.userData.currentOffset.y) * damp;
+        obj.userData.currentOffset.z += (targetZ - obj.userData.currentOffset.z) * damp;
+      }
+
+      const spinRule = getNodeSpinRule(node.objectNodeName);
+      if (spinRule && isRunning && obj.userData.localPivot) {
+        const angle = spinAngleRef.current * spinRule.factor;
+        const pivot = obj.userData.localPivot;
+        obj.rotation.set(0, 0, 0);
+        obj.rotation[spinRule.axis] = angle;
+
+        // Rotate around local geometric center so off-origin meshes spin dead-center
+        const rotatedPivot = pivot.clone().applyEuler(obj.rotation);
+        obj.position.set(
+          obj.userData.currentOffset.x + (pivot.x - rotatedPivot.x),
+          obj.userData.currentOffset.y + (pivot.y - rotatedPivot.y),
+          obj.userData.currentOffset.z + (pivot.z - rotatedPivot.z)
+        );
+      } else if (node.objectNodeName === 'ac_swing_louvers' && isRunning && obj.userData.localPivot) {
+        const osc = Math.sin(simClockRef.current * 2.2) * 0.35;
+        const pivot = obj.userData.localPivot;
+        obj.rotation.set(osc, 0, 0);
+        const rotatedPivot = pivot.clone().applyEuler(obj.rotation);
+        obj.position.set(
+          obj.userData.currentOffset.x + (pivot.x - rotatedPivot.x),
+          obj.userData.currentOffset.y + (pivot.y - rotatedPivot.y),
+          obj.userData.currentOffset.z + (pivot.z - rotatedPivot.z)
+        );
+      } else {
+        obj.rotation.set(0, 0, 0);
+        obj.position.copy(obj.userData.currentOffset);
+      }
     });
 
     if (cameraAnimRef.current.active && controlsRef.current) {
@@ -306,7 +430,6 @@ function ApplianceSceneContent({
 
       <RealLifeRoomEnvironment />
 
-      {/* Natural Studio Key, Warm Bounce & Cool Rim Lighting */}
       <ambientLight intensity={0.22} />
       <directionalLight
         position={[2.8, 4.6, 3.8]}
@@ -347,7 +470,6 @@ function ApplianceSceneContent({
         </Html>
       )}
 
-      {/* Real-life Satin Studio Floor with Soft Reflections */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.462, 0]} receiveShadow>
         <circleGeometry args={[8, 64]} />
         <MeshReflectorMaterial
@@ -364,7 +486,7 @@ function ApplianceSceneContent({
           mirror={0.35}
         />
       </mesh>
-      {(xrayMode || wireframeMode) && (
+      {(xrayMode || wireframeMode || cutawayPct > 0) && (
         <Grid
           position={[0, -0.459, 0]}
           args={[10, 10]}
@@ -391,32 +513,111 @@ function ApplianceSceneContent({
           cameraAnimRef.current.active = false;
         }}
       />
+
+      <EffectComposer multisampling={4}>
+        <Bloom mipmapBlur luminanceThreshold={0.92} intensity={0.42} />
+        <Vignette eskil={false} offset={0.24} darkness={0.42} />
+      </EffectComposer>
     </>
   );
 }
 
-export default function ApplianceViewport3D(props) {
+export default function ApplianceViewport3D({
+  categorySlug,
+  tourActive,
+  onToggleTour,
+  ...props
+}) {
   const [xrayMode, setXrayMode] = useState(false);
   const [wireframeMode, setWireframeMode] = useState(false);
+  const [isRunning, setIsRunning] = useState(true);
+  const [simSpeed, setSimSpeed] = useState(() => getDefaultSimSpeed(categorySlug));
+  const [cutawayPct, setCutawayPct] = useState(0);
+  const [telemetry, setTelemetry] = useState(() =>
+    computeTelemetry(categorySlug, true, getDefaultSimSpeed(categorySlug), 0)
+  );
 
   return (
     <div className="viewport-canvas-wrap">
+      {/* Live Instrument Telemetry HUD (Top-Left) */}
+      <div className="telemetry-hud" aria-label="Live telemetry">
+        <div className="telemetry-header">
+          <span className={`sim-dot ${isRunning ? 'live' : ''}`} />
+          <span className="telemetry-status">{telemetry.status}</span>
+        </div>
+        <div className="telemetry-grid">
+          {telemetry.metrics.map((m) => (
+            <div key={m.label} className="telemetry-cell">
+              <span className="telemetry-label">{m.label}</span>
+              <span className="telemetry-val">{m.value}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* Top-Right Studio & Cutaway Controls */}
       <div className="viewport-overlay-toggles">
+        <button
+          type="button"
+          className={`overlay-pill-btn ${isRunning ? 'active' : ''}`}
+          onClick={() => setIsRunning((v) => !v)}
+          title="Start or pause real-time mechanical simulation"
+        >
+          {isRunning ? <Pause size={13} /> : <Play size={13} />}
+          <span>{isRunning ? 'Running' : 'Run Cycle'}</span>
+        </button>
+
+        <div className="overlay-slider-pill" title="Adjust operating speed / RPM">
+          <span>Speed</span>
+          <input
+            type="range"
+            min="0.1"
+            max="1"
+            step="0.05"
+            value={simSpeed}
+            onChange={(e) => setSimSpeed(parseFloat(e.target.value))}
+          />
+        </div>
+
+        <div className="overlay-slider-pill" title="Slice open outer housing in real time">
+          <Scissors size={13} />
+          <span>Cutaway</span>
+          <input
+            type="range"
+            min="0"
+            max="100"
+            step="2"
+            value={cutawayPct}
+            onChange={(e) => setCutawayPct(parseInt(e.target.value, 10))}
+          />
+        </div>
+
         <button
           type="button"
           className={`overlay-pill-btn ${xrayMode ? 'active' : ''}`}
           onClick={() => setXrayMode((v) => !v)}
-          title="Make outer cabinet translucent to inspect internal components"
+          title="Make outer cabinet translucent"
         >
-          X-Ray Shell
+          X-Ray
         </button>
+
         <button
           type="button"
           className={`overlay-pill-btn ${wireframeMode ? 'active' : ''}`}
           onClick={() => setWireframeMode((v) => !v)}
-          title="Toggle CAD wireframe mesh overlay"
+          title="Toggle CAD wireframe"
         >
           Wireframe
+        </button>
+
+        <button
+          type="button"
+          className={`overlay-pill-btn ${tourActive ? 'active' : ''}`}
+          onClick={onToggleTour}
+          title="Auto-guided hierarchical disassembly tour"
+        >
+          <Compass size={13} />
+          <span>{tourActive ? 'Stop Tour' : 'Guided Tour'}</span>
         </button>
       </div>
 
@@ -426,6 +627,7 @@ export default function ApplianceViewport3D(props) {
         dpr={[1, 2]}
         gl={{
           antialias: true,
+          localClippingEnabled: true,
           toneMapping: THREE.ACESFilmicToneMapping,
           toneMappingExposure: 1.15
         }}
@@ -437,7 +639,16 @@ export default function ApplianceViewport3D(props) {
             </Html>
           }
         >
-          <ApplianceSceneContent {...props} xrayMode={xrayMode} wireframeMode={wireframeMode} />
+          <ApplianceSceneContent
+            {...props}
+            categorySlug={categorySlug}
+            xrayMode={xrayMode}
+            wireframeMode={wireframeMode}
+            isRunning={isRunning}
+            simSpeed={simSpeed}
+            cutawayPct={cutawayPct}
+            onTelemetryTick={setTelemetry}
+          />
         </React.Suspense>
       </Canvas>
       <div className="viewport-controls-hint">
