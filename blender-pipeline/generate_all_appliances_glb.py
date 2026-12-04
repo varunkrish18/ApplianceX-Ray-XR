@@ -49,9 +49,11 @@ def build_refrigerator_glb(output_paths):
 
     upper_door = make_beveled_box(0.67, 0.80, 0.048, 0.010, cx=0.0, cy=0.27, cz=0.325)
     upper_handle = make_beveled_box(0.022, 0.54, 0.026, 0.005, cx=0.28, cy=0.27, cz=0.358)
+    dispenser_recess = make_beveled_box(0.16, 0.24, 0.014, 0.004, cx=-0.16, cy=0.30, cz=0.348)
     b.add_node("rf_fresh_food_door", parent_idx=cabinet, primitives=[
         (upper_door, m_steel),
         (upper_handle, m_chrome),
+        (dispenser_recess, m_plastic),
     ])
 
     lower_door = make_beveled_box(0.67, 0.50, 0.048, 0.010, cx=0.0, cy=-0.42, cz=0.325)
@@ -147,7 +149,7 @@ def build_television_glb(output_paths):
     b = GlbSceneBuilder()
     m_bezel = b.add_material("BrushedTitanium", (0.14, 0.16, 0.20, 1.0), metallic=0.82, roughness=0.24)
     m_rear = b.add_material("DarkABS", (0.14, 0.16, 0.20, 0.44), metallic=0.15, roughness=0.48)
-    m_glass = b.add_material("SmokedDoorGlass", (0.06, 0.09, 0.14, 0.78), metallic=0.12, roughness=0.05)
+    m_glass = b.add_material("TV_ScreenPanel", (0.12, 0.18, 0.28, 1.0), metallic=0.08, roughness=0.06)
     m_diffuser = b.add_material("DiffuserWhite", (0.94, 0.96, 0.99, 0.58), metallic=0.0, roughness=0.35)
     m_led = b.add_material("BacklightLED", (0.80, 0.92, 1.0, 1.0), metallic=0.1, roughness=0.18, emissive=(0.55, 0.75, 1.0))
     m_pcb = b.add_material("PCB_Green", (0.08, 0.42, 0.24, 1.0), metallic=0.22, roughness=0.38)

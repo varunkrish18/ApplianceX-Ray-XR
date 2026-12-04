@@ -12,13 +12,39 @@ import {
 import { EffectComposer, Bloom, Vignette } from '@react-three/postprocessing';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { Play, Pause, Scissors, Compass, Volume2, VolumeX, Droplets, AlertOctagon, Glasses } from 'lucide-react';
+import { Play, Pause, Scissors, Compass, Volume2, VolumeX, Droplets, AlertOctagon, Glasses, Sun, Moon } from 'lucide-react';
 import { computeNodeTargetOffset } from '../engine/hierarchyEngine.js';
 import { enhanceMaterialForRealism } from '../engine/pbrMaterials.js';
 import { computeTelemetry, getDefaultSimSpeed, getNodeSpinRule } from '../engine/simulationEngine.js';
 import { getFaultsForCategory } from '../engine/faultSimulator.js';
 import { soundEngine } from '../engine/soundEngine.js';
 import FlowParticles3D from './FlowParticles3D.jsx';
+
+function SwirlingWashWater({ isRunning, simSpeed }) {
+  const waterRef = useRef(null);
+  useFrame(({ clock }) => {
+    if (!waterRef.current || !isRunning) return;
+    const t = clock.getElapsedTime();
+    waterRef.current.rotation.z = Math.sin(t * (2.5 + simSpeed * 5)) * 0.28;
+    waterRef.current.position.y = -0.10 + Math.sin(t * 4.2) * 0.008;
+  });
+  return (
+    <mesh ref={waterRef} position={[0, -0.10, 0.04]} rotation={[Math.PI / 2, 0, 0]}>
+      <cylinderGeometry args={[0.195, 0.195, 0.24, 32, 1, false, 0, Math.PI]} />
+      <meshPhysicalMaterial
+        color="#7dd3fc"
+        transparent
+        opacity={isRunning ? 0.34 : 0.16}
+        roughness={0.08}
+        metalness={0.05}
+        clearcoat={1.0}
+        ior={1.333}
+        depthWrite={false}
+        side={THREE.DoubleSide}
+      />
+    </mesh>
+  );
+}
 
 function RealLifeRoomEnvironment() {
   const { gl, scene } = useThree();
@@ -79,6 +105,7 @@ function ApplianceSceneContent({
   showConnections,
   showFlows,
   activeFault,
+  studioBright,
   xrayMode,
   wireframeMode,
   isRunning,
@@ -255,9 +282,12 @@ function ApplianceSceneContent({
       } else if (activeFault && ownerComp?.objectNodeName === activeFault.targetNodeName) {
         obj.material.emissive.setHex(0xef4444);
         obj.material.emissiveIntensity = 0.72;
-      } else if (activeFault?.id === 'tv_dead_backlight' && ownerComp?.objectNodeName === 'tv_led_strips') {
+      } else if (activeFault?.id === 'tv_dead_backlight' && (ownerComp?.objectNodeName === 'tv_led_strips' || ownerComp?.objectNodeName === 'tv_polarizer_glass')) {
         obj.material.emissive.setHex(0x000000);
         obj.material.emissiveIntensity = 0.0;
+      } else if ((obj.material.name || '').toLowerCase().includes('tv_screenpanel')) {
+        obj.material.emissive.setHex(0xffffff);
+        obj.material.emissiveIntensity = isRunning ? 0.68 : 0.04;
       } else if (isHovered) {
         obj.material.emissive.setHex(0x38bdf8);
         obj.material.emissiveIntensity = 0.16;
@@ -442,22 +472,22 @@ function ApplianceSceneContent({
 
   return (
     <>
-      <color attach="background" args={['#141923']} />
-      <fog attach="fog" args={['#141923', 4.8, 12]} />
+      <color attach="background" args={[studioBright ? '#cbd5e1' : '#141923']} />
+      <fog attach="fog" args={[studioBright ? '#cbd5e1' : '#141923', 4.8, 12]} />
 
       <RealLifeRoomEnvironment />
 
-      <ambientLight intensity={0.22} />
+      <ambientLight intensity={studioBright ? 0.45 : 0.22} />
       <directionalLight
         position={[2.8, 4.6, 3.8]}
-        intensity={1.55}
+        intensity={studioBright ? 1.85 : 1.55}
         color="#fff9f0"
         castShadow
         shadow-mapSize-width={2048}
         shadow-mapSize-height={2048}
         shadow-bias={-0.0003}
       />
-      <directionalLight position={[-3.2, 2.0, -2.5]} intensity={0.65} color="#cfe8ff" />
+      <directionalLight position={[-3.2, 2.0, -2.5]} intensity={studioBright ? 0.95 : 0.65} color="#cfe8ff" />
       <spotLight position={[0.4, 3.0, -3.0]} intensity={0.85} angle={0.55} penumbra={0.85} color="#e2e8f0" />
 
       <primitive
@@ -467,6 +497,10 @@ function ApplianceSceneContent({
         onClick={handleClick}
         onDoubleClick={handleDoubleClick}
       />
+
+      {categorySlug === 'washing-machine' && (
+        <SwirlingWashWater isRunning={isRunning} simSpeed={simSpeed} />
+      )}
 
       <FlowParticles3D
         categorySlug={categorySlug}
@@ -500,14 +534,14 @@ function ApplianceSceneContent({
           blur={[300, 90]}
           resolution={512}
           mixBlur={0.9}
-          mixStrength={18}
+          mixStrength={studioBright ? 8 : 18}
           roughness={0.78}
           depthScale={1.1}
           minDepthThreshold={0.4}
           maxDepthThreshold={1.4}
-          color="#171d28"
-          metalness={0.18}
-          mirror={0.35}
+          color={studioBright ? '#b8c4d4' : '#171d28'}
+          metalness={studioBright ? 0.08 : 0.18}
+          mirror={studioBright ? 0.2 : 0.35}
         />
       </mesh>
       {(xrayMode || wireframeMode || cutawayPct > 0) && (
@@ -554,6 +588,7 @@ export default function ApplianceViewport3D({
 }) {
   const [xrayMode, setXrayMode] = useState(false);
   const [wireframeMode, setWireframeMode] = useState(false);
+  const [studioBright, setStudioBright] = useState(false);
   const [isRunning, setIsRunning] = useState(true);
   const [simSpeed, setSimSpeed] = useState(() => getDefaultSimSpeed(categorySlug));
   const [cutawayPct, setCutawayPct] = useState(0);
@@ -751,6 +786,16 @@ export default function ApplianceViewport3D({
 
         <button
           type="button"
+          className={`overlay-pill-btn ${studioBright ? 'active' : ''}`}
+          onClick={() => setStudioBright((v) => !v)}
+          title="Switch between Dark Lab and Bright Product Studio"
+        >
+          {studioBright ? <Sun size={13} /> : <Moon size={13} />}
+          <span>{studioBright ? 'Studio Light' : 'Dark Lab'}</span>
+        </button>
+
+        <button
+          type="button"
           className="overlay-pill-btn"
           onClick={handleWebXR}
           title="Check WebXR AR/VR headset support"
@@ -783,6 +828,7 @@ export default function ApplianceViewport3D({
           <ApplianceSceneContent
             {...props}
             categorySlug={categorySlug}
+            studioBright={studioBright}
             xrayMode={xrayMode}
             wireframeMode={wireframeMode}
             showFlows={showFlows}

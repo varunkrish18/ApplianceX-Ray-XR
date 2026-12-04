@@ -291,7 +291,6 @@ function getLedDisplayTexture() {
     ctx.lineWidth = 4;
     ctx.strokeRect(8, 8, s - 16, s - 16);
 
-    // Digital readout
     ctx.fillStyle = '#38bdf8';
     ctx.font = 'bold 124px monospace';
     ctx.textAlign = 'center';
@@ -300,6 +299,80 @@ function getLedDisplayTexture() {
     ctx.fillStyle = '#94a3b8';
     ctx.font = 'bold 34px sans-serif';
     ctx.fillText('40°C   •   1400 RPM   •   SPIN', s * 0.5, s * 0.78);
+  }, 1, 1, true);
+}
+
+function getAcDisplayTexture() {
+  return makeCanvasTexture('ac_led_v1', 256, (ctx, s) => {
+    ctx.fillStyle = '#090d14';
+    ctx.fillRect(0, 0, s, s);
+    ctx.fillStyle = '#38bdf8';
+    ctx.font = 'bold 104px monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText('22°C', s * 0.5, s * 0.58);
+    ctx.fillStyle = '#7dd3fc';
+    ctx.font = 'bold 24px sans-serif';
+    ctx.fillText('COOL  •  AUTO FAN', s * 0.5, s * 0.82);
+  }, 1, 1, true);
+}
+
+function getDialFasciaTexture() {
+  return makeCanvasTexture('dial_fascia_v1', 512, (ctx, s) => {
+    ctx.fillStyle = '#141922';
+    ctx.fillRect(0, 0, s, s);
+    // Subtle brushed horizontal grain
+    for (let y = 0; y < s; y += 2) {
+      ctx.fillStyle = y % 4 === 0 ? 'rgba(255,255,255,0.03)' : 'rgba(0,0,0,0.05)';
+      ctx.fillRect(0, y, s, 1);
+    }
+    // Printed rotary program ring ticks on left side
+    const cx = s * 0.28;
+    const cy = s * 0.5;
+    const r = s * 0.22;
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2;
+      ctx.strokeStyle = i === 0 ? '#38bdf8' : '#cbd5e1';
+      ctx.lineWidth = i === 0 ? 5 : 3;
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r);
+      ctx.lineTo(cx + Math.cos(a) * (r + 16), cy + Math.sin(a) * (r + 16));
+      ctx.stroke();
+    }
+    ctx.fillStyle = '#e2e8f0';
+    ctx.font = 'bold 20px sans-serif';
+    ctx.fillText('COTTON', cx - 35, cy - r - 24);
+    ctx.fillText('ECO 40-60', cx - 45, cy + r + 38);
+    ctx.fillStyle = '#38bdf8';
+    ctx.fillText('SPIN / DRAIN', s * 0.58, s * 0.28);
+  }, 1, 1, true);
+}
+
+function get4kTvScreenTexture() {
+  return makeCanvasTexture('tv_4k_hdr_v1', 512, (ctx, s) => {
+    const grad = ctx.createLinearGradient(0, 0, s, s);
+    grad.addColorStop(0, '#0f172a');
+    grad.addColorStop(0.35, '#0369a1');
+    grad.addColorStop(0.68, '#0ea5e9');
+    grad.addColorStop(1, '#f59e0b');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, s, s);
+
+    // Horizon & sun-flare silhouette for realistic 4K HDR demo look
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
+    ctx.beginPath();
+    ctx.moveTo(0, s * 0.72);
+    ctx.lineTo(s * 0.32, s * 0.54);
+    ctx.lineTo(s * 0.62, s * 0.66);
+    ctx.lineTo(s, s * 0.48);
+    ctx.lineTo(s, s);
+    ctx.lineTo(0, s);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = 'bold 30px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('4K HDR • 120Hz', s * 0.5, s * 0.88);
   }, 1, 1, true);
 }
 
@@ -361,16 +434,57 @@ export function enhanceMaterialForRealism(mat) {
     });
   }
 
-  if (name.includes('led_display') || name.includes('ac_display')) {
+  if (name.includes('led_display')) {
     const tex = getLedDisplayTexture();
     return new THREE.MeshStandardMaterial({
       name: mat.name,
       map: tex,
       emissiveMap: tex,
       emissive: new THREE.Color('#38bdf8'),
-      emissiveIntensity: 0.85,
+      emissiveIntensity: 0.9,
       roughness: 0.15,
       metalness: 0.1
+    });
+  }
+
+  if (name.includes('ac_display')) {
+    const tex = getAcDisplayTexture();
+    return new THREE.MeshStandardMaterial({
+      name: mat.name,
+      map: tex,
+      emissiveMap: tex,
+      emissive: new THREE.Color('#38bdf8'),
+      emissiveIntensity: 0.9,
+      roughness: 0.15,
+      metalness: 0.1
+    });
+  }
+
+  if (name.includes('dialfascia')) {
+    const tex = getDialFasciaTexture();
+    return new THREE.MeshPhysicalMaterial({
+      name: mat.name,
+      map: tex,
+      metalness: 0.35,
+      roughness: 0.25,
+      clearcoat: 0.75,
+      clearcoatRoughness: 0.15
+    });
+  }
+
+  if (name.includes('tv_screenpanel')) {
+    const tex = get4kTvScreenTexture();
+    return new THREE.MeshPhysicalMaterial({
+      name: mat.name,
+      map: tex,
+      emissiveMap: tex,
+      emissive: new THREE.Color('#ffffff'),
+      emissiveIntensity: 0.65,
+      metalness: 0.05,
+      roughness: 0.06,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.04,
+      reflectivity: 1.0
     });
   }
 

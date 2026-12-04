@@ -49,6 +49,7 @@ def build_washing_machine_glb(output_paths):
     m_pump_poly = b.add_material("PumpPolymer", (0.22, 0.25, 0.29, 1.0), metallic=0.08, roughness=0.52)
     m_wire_red = b.add_material("WireRed", (0.78, 0.14, 0.14, 1.0), metallic=0.05, roughness=0.35)
     m_wire_blue = b.add_material("WireBlue", (0.12, 0.36, 0.78, 1.0), metallic=0.05, roughness=0.35)
+    m_fascia = b.add_material("DialFascia", (0.12, 0.14, 0.18, 1.0), metallic=0.35, roughness=0.25)
 
     root = b.add_node("wm_root")
 
@@ -344,7 +345,8 @@ def build_washing_machine_glb(output_paths):
     dial_ring = make_tube(0.029, 0.025, 0.016, segments=32, axis='z', cx=0.01, cy=0.315, cz=0.306)
     display_screen = make_beveled_box(0.092, 0.038, 0.010, 0.002, cx=0.17, cy=0.318, cz=0.305)
     b.add_node("wm_ui_display_module", parent_idx=control_board, primitives=[
-        (merge_meshes([ui_body, dial_knob]), m_dark_trim),
+        (ui_body, m_fascia),
+        (dial_knob, m_dark_trim),
         (dial_ring, m_chrome),
         (display_screen, m_led),
     ])
