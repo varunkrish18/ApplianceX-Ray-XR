@@ -33,7 +33,8 @@ export default function HomePage({
   manufacturers,
   loadingCategories,
   apiError,
-  onLaunchModel
+  onLaunchModel,
+  onOpenStudio
 }) {
   const [selectedSlug, setSelectedSlug] = useState('washing-machine');
   const [manufacturer, setManufacturer] = useState('Samsung');
@@ -95,13 +96,20 @@ export default function HomePage({
       <header className="home-header">
         <div className="brand-badge">
           <Layers size={18} />
-          <span>Interactive 3D Hierarchical Disassembly System</span>
+          <span>TeardownLab • Hierarchical 3D Machine Disassembly &amp; Diagnostics</span>
         </div>
         <h1 className="home-title">ApplianceX-Ray XR</h1>
         <p className="home-subtitle">
-          Enter an appliance category, manufacturer, and exact model number to inspect internal
-          assemblies, separate major subsystems, and recursively disassemble nested 3D components.
+          Explore internal machine architectures down to individual subcomponents, run real-time cutaway
+          simulations, diagnose symptoms, or upload your own 3D <code>.glb</code> model in TeardownLab Studio.
         </p>
+        <div className="home-header-actions">
+          <button type="button" className="btn-studio-launch" onClick={onOpenStudio}>
+            <Cpu size={16} />
+            <span>Open GLB Authoring Studio (Upload Any Machine)</span>
+            <ArrowRight size={16} />
+          </button>
+        </div>
       </header>
 
       <main className="home-main">

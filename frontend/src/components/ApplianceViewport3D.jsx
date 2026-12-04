@@ -669,6 +669,7 @@ export default function ApplianceViewport3D({
         <div className="telemetry-header">
           <span className={`sim-dot ${mergedTelemetry.isFault ? 'fault' : isRunning ? 'live' : ''}`} />
           <span className="telemetry-status">{mergedTelemetry.status}</span>
+          <span className="sim-disclaimer-tag">SIMULATED</span>
         </div>
         <div className="telemetry-grid">
           {mergedTelemetry.metrics.map((m) => (

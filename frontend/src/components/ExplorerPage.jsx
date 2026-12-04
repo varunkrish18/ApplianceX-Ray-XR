@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, AlertTriangle, Info, ChevronRight } from 'lucide-react';
+import { ArrowLeft, AlertTriangle, Info, ChevronRight, Stethoscope } from 'lucide-react';
 import { applianceApi } from '../services/api.js';
 import {
   indexHierarchy,
@@ -7,6 +7,7 @@ import {
   getAllAssemblyIds,
   getDescendantIds
 } from '../engine/hierarchyEngine.js';
+import { diagnoseSymptom } from '../engine/symptomDiagnoser.js';
 import ApplianceViewport3D from './ApplianceViewport3D.jsx';
 import HierarchyTreePanel from './HierarchyTreePanel.jsx';
 import ComponentInfoPanel from './ComponentInfoPanel.jsx';
@@ -16,21 +17,29 @@ export default function ExplorerPage({
   modelId,
   requestedManufacturer,
   requestedModelNumber,
+  customPayload,
   onBack
 }) {
-  const [payload, setPayload] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const [payload, setPayload] = useState(customPayload || null);
+  const [loading, setLoading] = useState(!customPayload);
   const [error, setError] = useState('');
 
-  const [selectedId, setSelectedId] = useState(null);
+  const [selectedId, setSelectedId] = useState(customPayload?.rootComponent?.id || null);
   const [expandedIds, setExpandedIds] = useState(() => new Set());
   const [extractedIds, setExtractedIds] = useState(() => new Set());
   const [showConnections, setShowConnections] = useState(true);
   const [focusTrigger, setFocusTrigger] = useState(0);
   const [resetCameraTrigger, setResetCameraTrigger] = useState(0);
   const [tourActive, setTourActive] = useState(false);
+  const [symptomQuery, setSymptomQuery] = useState('');
 
   useEffect(() => {
+    if (customPayload) {
+      setPayload(customPayload);
+      setSelectedId(customPayload.rootComponent?.id || null);
+      setLoading(false);
+      return;
+    }
     let cancelled = false;
     async function loadExploration() {
       setLoading(true);
@@ -61,7 +70,7 @@ export default function ExplorerPage({
     return () => {
       cancelled = true;
     };
-  }, [modelId, requestedManufacturer, requestedModelNumber]);
+  }, [modelId, requestedManufacturer, requestedModelNumber, customPayload]);
 
   const hierarchyIndex = useMemo(() => {
     if (!payload?.rootComponent) {
@@ -99,6 +108,10 @@ export default function ExplorerPage({
   }, [tourActive, hierarchyIndex]);
 
   const selectedNode = selectedId ? hierarchyIndex.byId.get(selectedId) : null;
+  const diagnosisResults = useMemo(() => {
+    if (!symptomQuery.trim()) return [];
+    return diagnoseSymptom(symptomQuery, hierarchyIndex.allNodes);
+  }, [symptomQuery, hierarchyIndex]);
   const breadcrumbs = useMemo(() => {
     if (!selectedId) return [];
     return getBreadcrumbChain(hierarchyIndex.byId, selectedId);
@@ -286,16 +299,61 @@ export default function ExplorerPage({
       </div>
 
       <div className="explorer-workspace">
-        <HierarchyTreePanel
-          rootComponent={payload.rootComponent}
-          totalComponents={payload.totalComponents}
-          maxDepth={payload.maxDepth}
-          selectedId={selectedId}
-          expandedIds={expandedIds}
-          extractedIds={extractedIds}
-          onSelect={setSelectedId}
-          onToggleExpandNode={handleToggleExpandNode}
-        />
+        <div className="left-sidebar-col">
+          <div className="diagnoser-box">
+            <div className="diagnoser-title">
+              <Stethoscope size={14} />
+              <span>AI Symptom Diagnoser</span>
+            </div>
+            <input
+              type="text"
+              placeholder="e.g. drum shakes, won't drain, warm fridge..."
+              value={symptomQuery}
+              onChange={(e) => setSymptomQuery(e.target.value)}
+            />
+            {diagnosisResults.length > 0 && (
+              <div className="diagnoser-results">
+                {diagnosisResults.map((res) => (
+                  <button
+                    key={res.node.id}
+                    type="button"
+                    className="diagnoser-hit"
+                    onClick={() => {
+                      if (res.node.parentId) {
+                        const parent = hierarchyIndex.byId.get(res.node.parentId);
+                        if (parent?.hierarchyLevel === 1) {
+                          setExtractedIds((prev) => new Set(prev).add(parent.id));
+                          setExpandedIds((prev) => new Set(prev).add(parent.id));
+                        } else if (parent) {
+                          setExpandedIds((prev) => new Set(prev).add(parent.id));
+                        }
+                      }
+                      setSelectedId(res.node.id);
+                      setFocusTrigger((c) => c + 1);
+                    }}
+                  >
+                    <div className="diag-hit-top">
+                      <strong>{res.node.name}</strong>
+                      <span className="diag-conf">{res.confidencePct}%</span>
+                    </div>
+                    <span className="diag-reason">{res.reasons.join(' • ') || 'Component role match'}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <HierarchyTreePanel
+            rootComponent={payload.rootComponent}
+            totalComponents={payload.totalComponents}
+            maxDepth={payload.maxDepth}
+            selectedId={selectedId}
+            expandedIds={expandedIds}
+            extractedIds={extractedIds}
+            onSelect={setSelectedId}
+            onToggleExpandNode={handleToggleExpandNode}
+          />
+        </div>
 
         <main className="viewport-column">
           <div className="breadcrumb-bar" aria-label="Assembly breadcrumb">

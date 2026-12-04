@@ -1,7 +1,9 @@
-import React, { useEffect, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useState } from 'react';
 import HomePage from './components/HomePage.jsx';
-import ExplorerPage from './components/ExplorerPage.jsx';
 import { applianceApi } from './services/api.js';
+
+const ExplorerPage = lazy(() => import('./components/ExplorerPage.jsx'));
+const StudioAuthoringPage = lazy(() => import('./components/StudioAuthoringPage.jsx'));
 
 export default function App() {
   const [categories, setCategories] = useState([]);
@@ -9,7 +11,7 @@ export default function App() {
   const [loadingCategories, setLoadingCategories] = useState(true);
   const [apiError, setApiError] = useState('');
 
-  // Active 3D Exploration Session
+  const [viewMode, setViewMode] = useState('home'); // 'home' | 'explorer' | 'studio'
   const [activeSession, setActiveSession] = useState(null);
 
   useEffect(() => {
@@ -44,22 +46,49 @@ export default function App() {
     setActiveSession({
       modelId,
       requestedManufacturer: requestedManufacturer || '',
-      requestedModelNumber: requestedModelNumber || ''
+      requestedModelNumber: requestedModelNumber || '',
+      customPayload: null
     });
+    setViewMode('explorer');
+  };
+
+  const handleLaunchCustomPayload = (customPayload) => {
+    setActiveSession({
+      modelId: null,
+      requestedManufacturer: 'Custom Upload',
+      requestedModelNumber: customPayload.model.displayName,
+      customPayload
+    });
+    setViewMode('explorer');
   };
 
   const handleBackToSelection = () => {
     setActiveSession(null);
+    setViewMode('home');
   };
 
-  if (activeSession) {
+  if (viewMode === 'studio') {
     return (
-      <ExplorerPage
-        modelId={activeSession.modelId}
-        requestedManufacturer={activeSession.requestedManufacturer}
-        requestedModelNumber={activeSession.requestedModelNumber}
-        onBack={handleBackToSelection}
-      />
+      <Suspense fallback={<div className="explorer-loading-screen"><div className="loading-card">Loading TeardownLab Studio...</div></div>}>
+        <StudioAuthoringPage
+          onBack={handleBackToSelection}
+          onLaunchCustomPayload={handleLaunchCustomPayload}
+        />
+      </Suspense>
+    );
+  }
+
+  if (viewMode === 'explorer' && activeSession) {
+    return (
+      <Suspense fallback={<div className="explorer-loading-screen"><div className="loading-card">Loading 3D Explorer Engine...</div></div>}>
+        <ExplorerPage
+          modelId={activeSession.modelId}
+          requestedManufacturer={activeSession.requestedManufacturer}
+          requestedModelNumber={activeSession.requestedModelNumber}
+          customPayload={activeSession.customPayload}
+          onBack={handleBackToSelection}
+        />
+      </Suspense>
     );
   }
 
@@ -70,6 +99,7 @@ export default function App() {
       loadingCategories={loadingCategories}
       apiError={apiError}
       onLaunchModel={handleLaunchModel}
+      onOpenStudio={() => setViewMode('studio')}
     />
   );
 }
