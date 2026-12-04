@@ -395,6 +395,23 @@ export function enhanceMaterialForRealism(mat) {
     mat.normalScale = new THREE.Vector2(1.2, 1.2);
     mat.metalness = 0.90;
     mat.roughness = 0.22;
+  } else if (name.includes('meshfilter')) {
+    const meshNorm = makeNormalMapFromHeight('nylon_mesh', 128, (ctx, s) => {
+      ctx.fillStyle = '#404040';
+      ctx.fillRect(0, 0, s, s);
+      ctx.strokeStyle = '#d0d0d0';
+      ctx.lineWidth = 2;
+      for (let i = 0; i < s; i += 8) {
+        ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, s); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(s, i); ctx.stroke();
+      }
+    }, 2.2, 8, 6);
+    mat.normalMap = meshNorm;
+    mat.normalScale = new THREE.Vector2(0.8, 0.8);
+    mat.roughness = 0.72;
+  } else if (name.includes('wirered') || name.includes('wireblue')) {
+    mat.roughness = 0.28;
+    mat.metalness = 0.05;
   } else if (name.includes('stainless') || name.includes('brushed') || name.includes('bearing') || name.includes('chrome')) {
     mat.normalMap = getBrushedMetalNormal(2, 2);
     mat.normalScale = new THREE.Vector2(0.35, 0.35);

@@ -47,6 +47,8 @@ def build_washing_machine_glb(output_paths):
     m_led = b.add_material("LED_Display", (0.14, 0.72, 0.96, 1.0), metallic=0.1, roughness=0.18, emissive=(0.10, 0.50, 0.78))
     m_cap_blue = b.add_material("CapacitorBlue", (0.12, 0.34, 0.72, 1.0), metallic=0.35, roughness=0.30)
     m_pump_poly = b.add_material("PumpPolymer", (0.22, 0.25, 0.29, 1.0), metallic=0.08, roughness=0.52)
+    m_wire_red = b.add_material("WireRed", (0.78, 0.14, 0.14, 1.0), metallic=0.05, roughness=0.35)
+    m_wire_blue = b.add_material("WireBlue", (0.12, 0.36, 0.78, 1.0), metallic=0.05, roughness=0.35)
 
     root = b.add_node("wm_root")
 
@@ -308,7 +310,23 @@ def build_washing_machine_glb(output_paths):
         make_beveled_box(0.042, 0.014, 0.042, 0.002, cx=0.11, cy=0.320, cz=0.14),
         make_beveled_box(0.028, 0.018, 0.022, 0.002, cx=0.05, cy=0.322, cz=0.15),
     ])
-    b.add_node("wm_main_pcb", parent_idx=control_board, primitives=[(pcb_mesh, m_pcb)])
+    harness_red = make_tube_along_path([
+        (0.18, 0.29, 0.07),
+        (0.23, 0.14, -0.05),
+        (0.22, -0.02, -0.15),
+        (0.09, 0.04, -0.19),
+    ], radius=0.0055, segs=10)
+    harness_blue = make_tube_along_path([
+        (0.19, 0.29, 0.08),
+        (0.24, 0.10, 0.08),
+        (0.24, -0.18, 0.10),
+        (0.20, -0.32, 0.10),
+    ], radius=0.0050, segs=10)
+    b.add_node("wm_main_pcb", parent_idx=control_board, primitives=[
+        (pcb_mesh, m_pcb),
+        (harness_red, m_wire_red),
+        (harness_blue, m_wire_blue),
+    ])
 
     heatsink_parts = [make_beveled_box(0.078, 0.012, 0.068, 0.002, cx=0.19, cy=0.322, cz=0.09)]
     for k in range(7):

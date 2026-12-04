@@ -70,6 +70,28 @@ public class DataInitializer implements CommandLineRunner {
         Manufacturer whirlpool = ensureManufacturer("Whirlpool", "United States", false);
         Manufacturer sony = ensureManufacturer("Sony", "Japan", false);
         Manufacturer daikin = ensureManufacturer("Daikin", "Japan", false);
+        Manufacturer ifb = ensureManufacturer("IFB", "India", false);
+        Manufacturer siemens = ensureManufacturer("Siemens", "Germany", false);
+        Manufacturer electrolux = ensureManufacturer("Electrolux", "Sweden", false);
+        Manufacturer haier = ensureManufacturer("Haier", "China", false);
+        Manufacturer beko = ensureManufacturer("Beko", "Turkey", false);
+        Manufacturer miele = ensureManufacturer("Miele", "Germany", false);
+        Manufacturer ge = ensureManufacturer("GE Appliances", "United States", false);
+        Manufacturer frigidaire = ensureManufacturer("Frigidaire", "United States", false);
+        Manufacturer liebherr = ensureManufacturer("Liebherr", "Germany", false);
+        Manufacturer panasonic = ensureManufacturer("Panasonic", "Japan", false);
+        Manufacturer tcl = ensureManufacturer("TCL", "China", false);
+        Manufacturer hisense = ensureManufacturer("Hisense", "China", false);
+        Manufacturer philips = ensureManufacturer("Philips", "Netherlands", false);
+        Manufacturer xiaomi = ensureManufacturer("Xiaomi", "China", false);
+        Manufacturer vizio = ensureManufacturer("Vizio", "United States", false);
+        Manufacturer sharp = ensureManufacturer("Sharp", "Japan", false);
+        Manufacturer mitsubishi = ensureManufacturer("Mitsubishi Electric", "Japan", false);
+        Manufacturer carrier = ensureManufacturer("Carrier", "United States", false);
+        Manufacturer voltas = ensureManufacturer("Voltas", "India", false);
+        Manufacturer hitachi = ensureManufacturer("Hitachi", "Japan", false);
+        Manufacturer bluestar = ensureManufacturer("Blue Star", "India", false);
+        Manufacturer fujitsu = ensureManufacturer("Fujitsu", "Japan", false);
 
         SeedHelper helper = new SeedHelper(componentRepository, connectionRepository);
 
@@ -99,18 +121,35 @@ public class DataInitializer implements CommandLineRunner {
             WashingMachineSeed.seedHierarchy(helper, wmGeneric);
         }
 
-        // Known catalog Washing Machine models (honestly marked exact3dAvailable = false!)
+        // 10 Known Catalog Washing Machine Models (honestly marked exact3dAvailable = false!)
         ensureCatalogReferenceModel(washingMachine, samsung, "WW80T504DAN",
-                "Samsung 8kg EcoBubble Front-Load Washer (Catalog Reference)", wmGeneric, 2023);
+                "Samsung 8kg EcoBubble Front-Load Washer", wmGeneric, 2023);
         ensureCatalogReferenceModel(washingMachine, lg, "FHM1408BDL",
-                "LG 8kg Inverter Direct-Drive Front-Load Washer (Catalog Reference)", wmGeneric, 2023);
+                "LG 8kg Inverter Direct-Drive Front-Load Washer", wmGeneric, 2023);
         ensureCatalogReferenceModel(washingMachine, bosch, "WGA142X0IN",
-                "Bosch Serie 4 Front-Load Washing Machine (Catalog Reference)", wmGeneric, 2022);
+                "Bosch Serie 4 Front-Load Washing Machine", wmGeneric, 2022);
+        ensureCatalogReferenceModel(washingMachine, whirlpool, "XW8014B",
+                "Whirlpool 8kg FreshCare+ Front-Load Washer", wmGeneric, 2023);
+        ensureCatalogReferenceModel(washingMachine, ifb, "SENATOR-MXS8014",
+                "IFB Senator 8kg Steam Front-Load Washer", wmGeneric, 2023);
+        ensureCatalogReferenceModel(washingMachine, siemens, "WM14UR50IN",
+                "Siemens iQ500 8kg Front-Load Washer", wmGeneric, 2022);
+        ensureCatalogReferenceModel(washingMachine, electrolux, "EWF8024P5WB",
+                "Electrolux UltimateCare 500 8kg Washer", wmGeneric, 2023);
+        ensureCatalogReferenceModel(washingMachine, haier, "HW80-IM12929",
+                "Haier Direct-Motion Inverter 8kg Washer", wmGeneric, 2024);
+        ensureCatalogReferenceModel(washingMachine, beko, "WTV8736XS",
+                "Beko ProSmart Inverter 8kg Front-Load Washer", wmGeneric, 2023);
+        ensureCatalogReferenceModel(washingMachine, miele, "WWD120",
+                "Miele W1 Honeycomb Drum 8kg Washer", wmGeneric, 2024);
 
-        // Seed additional appliance hierarchies when available (Refrigerator, Television, Air Conditioner)
+        // Seed additional appliance hierarchies (Refrigerator, Television, Air Conditioner - 10 models each)
         AdditionalAppliancesSeed.seedIfReady(
                 refrigerator, television, airConditioner,
-                eduLab, samsung, lg, whirlpool, sony, daikin,
+                eduLab, samsung, lg, bosch, whirlpool, sony, daikin,
+                electrolux, haier, ge, frigidaire, liebherr, panasonic,
+                tcl, hisense, philips, xiaomi, vizio, sharp,
+                mitsubishi, carrier, voltas, hitachi, bluestar, fujitsu,
                 this, helper, componentRepository
         );
 

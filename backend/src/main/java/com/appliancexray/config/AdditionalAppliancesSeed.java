@@ -16,14 +16,33 @@ public class AdditionalAppliancesSeed {
             Manufacturer eduLab,
             Manufacturer samsung,
             Manufacturer lg,
+            Manufacturer bosch,
             Manufacturer whirlpool,
             Manufacturer sony,
             Manufacturer daikin,
+            Manufacturer electrolux,
+            Manufacturer haier,
+            Manufacturer ge,
+            Manufacturer frigidaire,
+            Manufacturer liebherr,
+            Manufacturer panasonic,
+            Manufacturer tcl,
+            Manufacturer hisense,
+            Manufacturer philips,
+            Manufacturer xiaomi,
+            Manufacturer vizio,
+            Manufacturer sharp,
+            Manufacturer mitsubishi,
+            Manufacturer carrier,
+            Manufacturer voltas,
+            Manufacturer hitachi,
+            Manufacturer bluestar,
+            Manufacturer fujitsu,
             DataInitializer init,
             SeedHelper helper,
             ComponentRepository componentRepository) {
 
-        // 1. REFRIGERATOR
+        // 1. REFRIGERATOR (10 Catalog Models)
         ModelAsset rfAsset = init.ensureAsset(
                 "ASSET_RF_EDU_V1",
                 "refrigerator_edu_v1.glb",
@@ -40,12 +59,18 @@ public class AdditionalAppliancesSeed {
         if (componentRepository.findAllByModelIdOrdered(rfGeneric.getId()).isEmpty()) {
             seedRefrigeratorHierarchy(helper, rfGeneric);
         }
-        init.ensureCatalogReferenceModel(refrigerator, samsung, "RF28R7351SR",
-                "Samsung French-Door Refrigerator (Catalog Reference)", rfGeneric, 2022);
-        init.ensureCatalogReferenceModel(refrigerator, whirlpool, "WRF535SWHZ",
-                "Whirlpool Bottom-Freezer Refrigerator (Catalog Reference)", rfGeneric, 2023);
+        init.ensureCatalogReferenceModel(refrigerator, samsung, "RF28R7351SR", "Samsung 28 cu.ft. French-Door Refrigerator", rfGeneric, 2022);
+        init.ensureCatalogReferenceModel(refrigerator, whirlpool, "WRF535SWHZ", "Whirlpool Bottom-Freezer Refrigerator", rfGeneric, 2023);
+        init.ensureCatalogReferenceModel(refrigerator, lg, "LRMVS3006S", "LG InstaView Door-in-Door Refrigerator", rfGeneric, 2023);
+        init.ensureCatalogReferenceModel(refrigerator, bosch, "B36CT80SNS", "Bosch 800 Series Counter-Depth Fridge", rfGeneric, 2023);
+        init.ensureCatalogReferenceModel(refrigerator, haier, "HRF-618SS", "Haier Side-by-Side Inverter Refrigerator", rfGeneric, 2023);
+        init.ensureCatalogReferenceModel(refrigerator, electrolux, "ERMC2295AS", "Electrolux 4-Door French Refrigerator", rfGeneric, 2024);
+        init.ensureCatalogReferenceModel(refrigerator, ge, "GFE28GYNFS", "GE Profile Fingerprint-Resistant Fridge", rfGeneric, 2023);
+        init.ensureCatalogReferenceModel(refrigerator, frigidaire, "GRMC2273CF", "Frigidaire Gallery 4-Door Refrigerator", rfGeneric, 2023);
+        init.ensureCatalogReferenceModel(refrigerator, liebherr, "CBNes5778", "Liebherr BioFresh Stainless Refrigerator", rfGeneric, 2024);
+        init.ensureCatalogReferenceModel(refrigerator, panasonic, "NR-CW530X", "Panasonic Prime+ Econavi Refrigerator", rfGeneric, 2024);
 
-        // 2. TELEVISION
+        // 2. TELEVISION (10 Catalog Models)
         ModelAsset tvAsset = init.ensureAsset(
                 "ASSET_TV_EDU_V1",
                 "television_edu_v1.glb",
@@ -62,12 +87,18 @@ public class AdditionalAppliancesSeed {
         if (componentRepository.findAllByModelIdOrdered(tvGeneric.getId()).isEmpty()) {
             seedTelevisionHierarchy(helper, tvGeneric);
         }
-        init.ensureCatalogReferenceModel(television, sony, "XR-65A80L",
-                "Sony Bravia XR 65-inch Smart TV (Catalog Reference)", tvGeneric, 2023);
-        init.ensureCatalogReferenceModel(television, samsung, "QN65Q80C",
-                "Samsung 65-inch QLED 4K TV (Catalog Reference)", tvGeneric, 2023);
+        init.ensureCatalogReferenceModel(television, sony, "XR-65A80L", "Sony Bravia XR 65-inch Smart TV", tvGeneric, 2023);
+        init.ensureCatalogReferenceModel(television, samsung, "QN65Q80C", "Samsung 65-inch QLED 4K Smart TV", tvGeneric, 2023);
+        init.ensureCatalogReferenceModel(television, lg, "OLED65C3PUA", "LG evo C3 65-inch 4K Smart TV", tvGeneric, 2023);
+        init.ensureCatalogReferenceModel(television, tcl, "65QM850G", "TCL 65-inch QM8 Mini-LED 4K TV", tvGeneric, 2023);
+        init.ensureCatalogReferenceModel(television, hisense, "65U8K", "Hisense 65-inch U8K Mini-LED ULED TV", tvGeneric, 2023);
+        init.ensureCatalogReferenceModel(television, panasonic, "MZ1500-65", "Panasonic 65-inch 4K Master Smart TV", tvGeneric, 2023);
+        init.ensureCatalogReferenceModel(television, philips, "65OLED808", "Philips 65-inch Ambilight 4K TV", tvGeneric, 2023);
+        init.ensureCatalogReferenceModel(television, xiaomi, "L65M8-A2IN", "Xiaomi X Pro 65-inch 4K Dolby Vision TV", tvGeneric, 2024);
+        init.ensureCatalogReferenceModel(television, vizio, "P65Q9-J01", "Vizio P-Series Quantum 65-inch 4K TV", tvGeneric, 2022);
+        init.ensureCatalogReferenceModel(television, sharp, "4T-C65FV1", "Sharp AQUOS XLED 65-inch 4K TV", tvGeneric, 2024);
 
-        // 3. AIR CONDITIONER
+        // 3. AIR CONDITIONER (10 Catalog Models)
         ModelAsset acAsset = init.ensureAsset(
                 "ASSET_AC_EDU_V1",
                 "air_conditioner_edu_v1.glb",
@@ -84,10 +115,16 @@ public class AdditionalAppliancesSeed {
         if (componentRepository.findAllByModelIdOrdered(acGeneric.getId()).isEmpty()) {
             seedAirConditionerHierarchy(helper, acGeneric);
         }
-        init.ensureCatalogReferenceModel(airConditioner, daikin, "FTKF50TV16U",
-                "Daikin 1.5-Ton Inverter Split AC (Catalog Reference)", acGeneric, 2023);
-        init.ensureCatalogReferenceModel(airConditioner, lg, "RS-Q19YNZE",
-                "LG Dual-Inverter Split Air Conditioner (Catalog Reference)", acGeneric, 2023);
+        init.ensureCatalogReferenceModel(airConditioner, daikin, "FTKF50TV16U", "Daikin 1.5-Ton Inverter Split AC", acGeneric, 2023);
+        init.ensureCatalogReferenceModel(airConditioner, lg, "RS-Q19YNZE", "LG Dual-Inverter Split Air Conditioner", acGeneric, 2023);
+        init.ensureCatalogReferenceModel(airConditioner, mitsubishi, "MSZ-LN35VG", "Mitsubishi Electric Kirigamine Inverter AC", acGeneric, 2023);
+        init.ensureCatalogReferenceModel(airConditioner, samsung, "AR18CY3YAWK", "Samsung WindFree 1.5-Ton Inverter Split AC", acGeneric, 2024);
+        init.ensureCatalogReferenceModel(airConditioner, carrier, "CAI18ES5R33F0", "Carrier Flexicool 1.5-Ton Inverter Split AC", acGeneric, 2023);
+        init.ensureCatalogReferenceModel(airConditioner, panasonic, "CS-XU18ZKYF", "Panasonic nanoe-X 1.5-Ton Smart Split AC", acGeneric, 2024);
+        init.ensureCatalogReferenceModel(airConditioner, voltas, "185V-VECTRA", "Voltas 1.5-Ton 5-Star Adjustable Inverter AC", acGeneric, 2023);
+        init.ensureCatalogReferenceModel(airConditioner, hitachi, "RAS.G318PCAISF", "Hitachi Yoshi 5400XL 1.5-Ton Inverter AC", acGeneric, 2023);
+        init.ensureCatalogReferenceModel(airConditioner, bluestar, "IC518RNU", "Blue Star 1.5-Ton 5-Star Convertible AC", acGeneric, 2024);
+        init.ensureCatalogReferenceModel(airConditioner, fujitsu, "ASYG12KMCC", "Fujitsu General Eco Inverter Split AC", acGeneric, 2023);
     }
 
     private static void seedRefrigeratorHierarchy(SeedHelper h, ApplianceModel m) {
