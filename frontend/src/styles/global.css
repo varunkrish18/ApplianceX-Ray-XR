@@ -850,6 +850,70 @@ input {
   cursor: pointer;
 }
 
+.overlay-select-pill {
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: rgba(9, 14, 26, 0.84);
+  color: var(--text-secondary);
+  font-size: 0.73rem;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  backdrop-filter: blur(8px);
+}
+
+.overlay-select-pill select {
+  background: transparent;
+  border: none;
+  color: var(--text-primary);
+  font-size: 0.73rem;
+  font-weight: 600;
+  cursor: pointer;
+  outline: none;
+}
+
+.overlay-select-pill select option {
+  background: var(--bg-surface);
+  color: var(--text-primary);
+}
+
+.telemetry-hud.fault-mode {
+  border-color: rgba(239, 68, 68, 0.65);
+  background: rgba(30, 10, 14, 0.88);
+}
+
+.sim-dot.fault {
+  background: #ef4444;
+  box-shadow: 0 0 8px #ef4444;
+}
+
+.fault-symptom-note {
+  margin-top: 8px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(239, 68, 68, 0.35);
+  font-size: 0.69rem;
+  line-height: 1.35;
+  color: #fca5a5;
+  max-width: 220px;
+}
+
+.xr-toast-banner {
+  position: absolute;
+  bottom: 44px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 15;
+  padding: 7px 14px;
+  border-radius: 999px;
+  background: rgba(9, 14, 26, 0.92);
+  border: 1px solid var(--accent);
+  color: var(--text-primary);
+  font-size: 0.78rem;
+}
+
 .telemetry-hud {
   position: absolute;
   top: 12px;

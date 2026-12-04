@@ -12,10 +12,13 @@ import {
 import { EffectComposer, Bloom, Vignette } from '@react-three/postprocessing';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { Play, Pause, Scissors, Compass } from 'lucide-react';
+import { Play, Pause, Scissors, Compass, Volume2, VolumeX, Droplets, AlertOctagon, Glasses } from 'lucide-react';
 import { computeNodeTargetOffset } from '../engine/hierarchyEngine.js';
 import { enhanceMaterialForRealism } from '../engine/pbrMaterials.js';
 import { computeTelemetry, getDefaultSimSpeed, getNodeSpinRule } from '../engine/simulationEngine.js';
+import { getFaultsForCategory } from '../engine/faultSimulator.js';
+import { soundEngine } from '../engine/soundEngine.js';
+import FlowParticles3D from './FlowParticles3D.jsx';
 
 function RealLifeRoomEnvironment() {
   const { gl, scene } = useThree();
@@ -74,6 +77,8 @@ function ApplianceSceneContent({
   expandedIds,
   extractedIds,
   showConnections,
+  showFlows,
+  activeFault,
   xrayMode,
   wireframeMode,
   isRunning,
@@ -247,6 +252,12 @@ function ApplianceSceneContent({
       if (isSelected) {
         obj.material.emissive.setHex(0x0ea5e9);
         obj.material.emissiveIntensity = 0.24;
+      } else if (activeFault && ownerComp?.objectNodeName === activeFault.targetNodeName) {
+        obj.material.emissive.setHex(0xef4444);
+        obj.material.emissiveIntensity = 0.72;
+      } else if (activeFault?.id === 'tv_dead_backlight' && ownerComp?.objectNodeName === 'tv_led_strips') {
+        obj.material.emissive.setHex(0x000000);
+        obj.material.emissiveIntensity = 0.0;
       } else if (isHovered) {
         obj.material.emissive.setHex(0x38bdf8);
         obj.material.emissiveIntensity = 0.16;
@@ -266,6 +277,7 @@ function ApplianceSceneContent({
     hoveredNode,
     connectedIds,
     showConnections,
+    activeFault,
     xrayMode,
     wireframeMode,
     cutawayPct,
@@ -298,9 +310,13 @@ function ApplianceSceneContent({
       let targetY = obj.userData.restPos.y + dy;
       const targetZ = obj.userData.restPos.z + dz;
 
-      // Subtle mechanical suspension oscillation & reciprocating piston
+      // Subtle mechanical suspension oscillation, fault wobble, & reciprocating piston
       if (isRunning) {
-        if (node.objectNodeName === 'wm_drum_assembly') {
+        if (activeFault?.wobbleNode === node.objectNodeName) {
+          const w = activeFault.wobbleAmp || 0.014;
+          targetX += Math.sin(simClockRef.current * 36) * w;
+          targetY += Math.cos(simClockRef.current * 36) * w;
+        } else if (node.objectNodeName === 'wm_drum_assembly') {
           const vib = 0.0022 * simSpeed;
           targetX += Math.sin(simClockRef.current * 24) * vib;
           targetY += Math.cos(simClockRef.current * 24) * vib;
@@ -319,7 +335,8 @@ function ApplianceSceneContent({
       }
 
       const spinRule = getNodeSpinRule(node.objectNodeName);
-      if (spinRule && isRunning && obj.userData.localPivot) {
+      const isStalledByFault = activeFault?.stallNode === node.objectNodeName;
+      if (spinRule && isRunning && !isStalledByFault && obj.userData.localPivot) {
         const angle = spinAngleRef.current * spinRule.factor;
         const pivot = obj.userData.localPivot;
         obj.rotation.set(0, 0, 0);
@@ -451,6 +468,13 @@ function ApplianceSceneContent({
         onDoubleClick={handleDoubleClick}
       />
 
+      <FlowParticles3D
+        categorySlug={categorySlug}
+        visible={showFlows}
+        isRunning={isRunning && !activeFault?.stallNode}
+        simSpeed={simSpeed}
+      />
+
       {showConnections &&
         connectionLines.map((line) => (
           <Line
@@ -533,29 +557,98 @@ export default function ApplianceViewport3D({
   const [isRunning, setIsRunning] = useState(true);
   const [simSpeed, setSimSpeed] = useState(() => getDefaultSimSpeed(categorySlug));
   const [cutawayPct, setCutawayPct] = useState(0);
+  const [showFlows, setShowFlows] = useState(true);
+  const [soundEnabled, setSoundEnabled] = useState(false);
+  const [selectedFaultId, setSelectedFaultId] = useState('');
+  const [xrNotice, setXrNotice] = useState('');
   const [telemetry, setTelemetry] = useState(() =>
     computeTelemetry(categorySlug, true, getDefaultSimSpeed(categorySlug), 0)
   );
 
+  const faults = useMemo(() => getFaultsForCategory(categorySlug), [categorySlug]);
+  const activeFault = useMemo(
+    () => faults.find((f) => f.id === selectedFaultId) || null,
+    [faults, selectedFaultId]
+  );
+
+  // Sync procedural Web Audio acoustics with simulation state
+  useEffect(() => {
+    soundEngine.updateContinuous(categorySlug, isRunning, simSpeed, Boolean(activeFault));
+  }, [categorySlug, isRunning, simSpeed, activeFault, soundEnabled]);
+
+  useEffect(() => {
+    return () => {
+      soundEngine.stopContinuous();
+    };
+  }, []);
+
+  const handleToggleSound = () => {
+    const next = !soundEnabled;
+    setSoundEnabled(next);
+    soundEngine.setEnabled(next);
+    if (next) soundEngine.playClick(540);
+  };
+
+  const handleFaultChange = (faultId) => {
+    setSelectedFaultId(faultId);
+    const f = faults.find((item) => item.id === faultId);
+    if (f && props.hierarchyIndex?.byNodeName?.has(f.targetNodeName)) {
+      const comp = props.hierarchyIndex.byNodeName.get(f.targetNodeName);
+      props.onSelectComponent(comp.id);
+    }
+  };
+
+  const handleWebXR = async () => {
+    if (!navigator.xr) {
+      setXrNotice('WebXR requires an AR/VR-capable browser (Chrome Android ARCore or Meta Quest Browser).');
+      setTimeout(() => setXrNotice(''), 4000);
+      return;
+    }
+    const arSupported = await navigator.xr.isSessionSupported('immersive-ar').catch(() => false);
+    const vrSupported = await navigator.xr.isSessionSupported('immersive-vr').catch(() => false);
+    if (!arSupported && !vrSupported) {
+      setXrNotice('No AR/VR headset or ARCore device detected on this machine.');
+      setTimeout(() => setXrNotice(''), 4000);
+      return;
+    }
+    setXrNotice(arSupported ? 'AR session ready on compatible mobile device.' : 'VR session ready on headset.');
+    setTimeout(() => setXrNotice(''), 3500);
+  };
+
+  const mergedTelemetry = useMemo(() => {
+    if (!activeFault) return telemetry;
+    return {
+      status: activeFault.errorCode,
+      isFault: true,
+      metrics: [
+        ...activeFault.telemetryOverride,
+        ...telemetry.metrics.slice(2)
+      ]
+    };
+  }, [telemetry, activeFault]);
+
   return (
     <div className="viewport-canvas-wrap">
       {/* Live Instrument Telemetry HUD (Top-Left) */}
-      <div className="telemetry-hud" aria-label="Live telemetry">
+      <div className={`telemetry-hud ${mergedTelemetry.isFault ? 'fault-mode' : ''}`} aria-label="Live telemetry">
         <div className="telemetry-header">
-          <span className={`sim-dot ${isRunning ? 'live' : ''}`} />
-          <span className="telemetry-status">{telemetry.status}</span>
+          <span className={`sim-dot ${mergedTelemetry.isFault ? 'fault' : isRunning ? 'live' : ''}`} />
+          <span className="telemetry-status">{mergedTelemetry.status}</span>
         </div>
         <div className="telemetry-grid">
-          {telemetry.metrics.map((m) => (
+          {mergedTelemetry.metrics.map((m) => (
             <div key={m.label} className="telemetry-cell">
               <span className="telemetry-label">{m.label}</span>
               <span className="telemetry-val">{m.value}</span>
             </div>
           ))}
         </div>
+        {activeFault && (
+          <div className="fault-symptom-note">{activeFault.symptomSummary}</div>
+        )}
       </div>
 
-      {/* Top-Right Studio & Cutaway Controls */}
+      {/* Top-Right Studio, Fault, Flow, Audio & Cutaway Controls */}
       <div className="viewport-overlay-toggles">
         <button
           type="button"
@@ -592,6 +685,42 @@ export default function ApplianceViewport3D({
           />
         </div>
 
+        <div className="overlay-select-pill" title="Simulate a real mechanical or electrical fault">
+          <AlertOctagon size={13} />
+          <select
+            value={selectedFaultId}
+            onChange={(e) => handleFaultChange(e.target.value)}
+            aria-label="Simulate appliance fault"
+          >
+            <option value="">Normal Operation</option>
+            {faults.map((f) => (
+              <option key={f.id} value={f.id}>
+                Fault: {f.label}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <button
+          type="button"
+          className={`overlay-pill-btn ${showFlows ? 'active' : ''}`}
+          onClick={() => setShowFlows((v) => !v)}
+          title="Toggle 3D fluid, thermal, and electrical flow particles"
+        >
+          <Droplets size={13} />
+          <span>Flow</span>
+        </button>
+
+        <button
+          type="button"
+          className={`overlay-pill-btn ${soundEnabled ? 'active' : ''}`}
+          onClick={handleToggleSound}
+          title="Toggle procedural mechanical acoustics"
+        >
+          {soundEnabled ? <Volume2 size={13} /> : <VolumeX size={13} />}
+          <span>Audio</span>
+        </button>
+
         <button
           type="button"
           className={`overlay-pill-btn ${xrayMode ? 'active' : ''}`}
@@ -619,7 +748,19 @@ export default function ApplianceViewport3D({
           <Compass size={13} />
           <span>{tourActive ? 'Stop Tour' : 'Guided Tour'}</span>
         </button>
+
+        <button
+          type="button"
+          className="overlay-pill-btn"
+          onClick={handleWebXR}
+          title="Check WebXR AR/VR headset support"
+        >
+          <Glasses size={13} />
+          <span>XR</span>
+        </button>
       </div>
+
+      {xrNotice && <div className="xr-toast-banner">{xrNotice}</div>}
 
       <Canvas
         shadows
@@ -644,6 +785,8 @@ export default function ApplianceViewport3D({
             categorySlug={categorySlug}
             xrayMode={xrayMode}
             wireframeMode={wireframeMode}
+            showFlows={showFlows}
+            activeFault={activeFault}
             isRunning={isRunning}
             simSpeed={simSpeed}
             cutawayPct={cutawayPct}
