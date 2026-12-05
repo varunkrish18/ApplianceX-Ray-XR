@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, AlertTriangle, Info, ChevronRight, Stethoscope } from 'lucide-react';
+import { ArrowLeft, AlertTriangle, Info, ChevronRight, Stethoscope, Award, CheckCircle2 } from 'lucide-react';
 import { applianceApi } from '../services/api.js';
 import {
   indexHierarchy,
@@ -8,6 +8,7 @@ import {
   getDescendantIds
 } from '../engine/hierarchyEngine.js';
 import { diagnoseSymptom } from '../engine/symptomDiagnoser.js';
+import { REPAIR_CHALLENGES } from '../engine/repairChallenges.js';
 import ApplianceViewport3D from './ApplianceViewport3D.jsx';
 import HierarchyTreePanel from './HierarchyTreePanel.jsx';
 import ComponentInfoPanel from './ComponentInfoPanel.jsx';
@@ -32,6 +33,8 @@ export default function ExplorerPage({
   const [resetCameraTrigger, setResetCameraTrigger] = useState(0);
   const [tourActive, setTourActive] = useState(false);
   const [symptomQuery, setSymptomQuery] = useState('');
+  const [challengeOpen, setChallengeOpen] = useState(false);
+  const [challengeStepIdx, setChallengeStepIdx] = useState(0);
 
   useEffect(() => {
     if (customPayload) {
@@ -108,6 +111,18 @@ export default function ExplorerPage({
   }, [tourActive, hierarchyIndex]);
 
   const selectedNode = selectedId ? hierarchyIndex.byId.get(selectedId) : null;
+  const activeChallenge = payload?.model?.categorySlug
+    ? REPAIR_CHALLENGES[payload.model.categorySlug] || null
+    : null;
+
+  // Advance Repair Challenge when user selects the required 3D node
+  useEffect(() => {
+    if (!challengeOpen || !activeChallenge || !selectedNode) return;
+    const expected = activeChallenge.steps[challengeStepIdx];
+    if (expected && selectedNode.objectNodeName === expected.nodeName) {
+      setChallengeStepIdx((prev) => Math.min(prev + 1, activeChallenge.steps.length));
+    }
+  }, [challengeOpen, activeChallenge, challengeStepIdx, selectedNode]);
   const diagnosisResults = useMemo(() => {
     if (!symptomQuery.trim()) return [];
     return diagnoseSymptom(symptomQuery, hierarchyIndex.allNodes);
@@ -280,6 +295,19 @@ export default function ExplorerPage({
         </div>
 
         <div className="topbar-right">
+          {activeChallenge && (
+            <button
+              type="button"
+              className={`btn-challenge-toggle ${challengeOpen ? 'active' : ''}`}
+              onClick={() => {
+                setChallengeOpen((v) => !v);
+                setChallengeStepIdx(0);
+              }}
+            >
+              <Award size={15} />
+              <span>{challengeOpen ? 'Close Challenge' : 'Repair Challenge'}</span>
+            </button>
+          )}
           {payload.model.isGeneric ? (
             <span className="badge-generic" title={payload.provenanceNotice}>
               GENERIC EDUCATIONAL MODEL
@@ -342,6 +370,30 @@ export default function ExplorerPage({
               </div>
             )}
           </div>
+
+          {challengeOpen && activeChallenge && (
+            <div className="challenge-box">
+              <div className="challenge-header">
+                <Award size={14} />
+                <span>{activeChallenge.title}</span>
+              </div>
+              <div className="challenge-steps">
+                {activeChallenge.steps.map((st, idx) => {
+                  const done = idx < challengeStepIdx;
+                  const current = idx === challengeStepIdx;
+                  return (
+                    <div key={st.nodeName} className={`challenge-step ${done ? 'done' : current ? 'current' : ''}`}>
+                      {done && <CheckCircle2 size={13} />}
+                      <span>{st.prompt}</span>
+                    </div>
+                  );
+                })}
+              </div>
+              {challengeStepIdx >= activeChallenge.steps.length && (
+                <div className="challenge-complete">Repair Inspection Complete!</div>
+              )}
+            </div>
+          )}
 
           <HierarchyTreePanel
             rootComponent={payload.rootComponent}

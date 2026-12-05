@@ -10,8 +10,10 @@ import {
   Tv,
   ThermometerSnowflake,
   Disc,
-  Info
+  Info,
+  ShieldCheck
 } from 'lucide-react';
+import ProvenanceModal from './ProvenanceModal.jsx';
 
 function getCategoryIcon(iconName) {
   switch (iconName) {
@@ -42,6 +44,7 @@ export default function HomePage({
   const [searching, setSearching] = useState(false);
   const [searchError, setSearchError] = useState('');
   const [searchResult, setSearchResult] = useState(null);
+  const [showProvenance, setShowProvenance] = useState(false);
 
   const activeCategory =
     categories.find((c) => c.slug === selectedSlug) || categories[0] || null;
@@ -109,8 +112,13 @@ export default function HomePage({
             <span>Open GLB Authoring Studio (Upload Any Machine)</span>
             <ArrowRight size={16} />
           </button>
+          <button type="button" className="btn-provenance" onClick={() => setShowProvenance(true)}>
+            <ShieldCheck size={15} />
+            <span>Provenance &amp; Limitations</span>
+          </button>
         </div>
       </header>
+      <ProvenanceModal open={showProvenance} onClose={() => setShowProvenance(false)} />
 
       <main className="home-main">
         {apiError && (

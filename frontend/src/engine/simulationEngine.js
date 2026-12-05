@@ -1,13 +1,13 @@
 /**
- * Live Mechanical Simulation & Telemetry Engine
- * Drives real-time shaft rotations, fan blades, reciprocating compressor pistons,
- * suspension oscillations, and live instrument telemetry for all 4 appliance categories.
+ * Physics-Driven Simulation & Telemetry Engine
+ * Uses physical kinematics (centrifugal G-force, 12-pole-pair BLDC synchronous frequency,
+ * shaft torque P/ω, and R600a/R32 vapor-compression estimates) — clearly marked SIMULATED.
  */
 
 export function getDefaultSimSpeed(categorySlug) {
   switch (categorySlug) {
     case 'washing-machine':
-      return 0.55; // ~800 RPM equivalent visual speed
+      return 0.55;
     case 'refrigerator':
       return 0.65;
     case 'air-conditioner':
@@ -19,9 +19,6 @@ export function getDefaultSimSpeed(categorySlug) {
   }
 }
 
-/**
- * Returns live simulated numerical telemetry for the HUD based on appliance category & speed (0..1).
- */
 export function computeTelemetry(categorySlug, isRunning, speed, timeSec) {
   if (!isRunning) {
     switch (categorySlug) {
@@ -30,9 +27,9 @@ export function computeTelemetry(categorySlug, isRunning, speed, timeSec) {
           status: 'STANDBY',
           metrics: [
             { label: 'Drum Speed', value: '0 RPM' },
-            { label: 'Inverter Freq', value: '0.0 Hz' },
-            { label: 'Water Temp', value: '24.0 °C' },
-            { label: 'Motor Draw', value: '3 W' }
+            { label: 'Centrifugal', value: '0.0 G' },
+            { label: '3-Phase PWM', value: '0.0 Hz' },
+            { label: 'Shaft Torque', value: '0.0 Nm' }
           ]
         };
       case 'refrigerator':
@@ -41,15 +38,15 @@ export function computeTelemetry(categorySlug, isRunning, speed, timeSec) {
           metrics: [
             { label: 'Compressor', value: '0 RPM' },
             { label: 'Freezer', value: '-18.2 °C' },
-            { label: 'Fresh Zone', value: '3.8 °C' },
-            { label: 'Head Press.', value: '6.2 bar' }
+            { label: 'R600a Evap', value: '0.78 bar' },
+            { label: 'Carnot COP', value: '—' }
           ]
         };
       case 'television':
         return {
           status: 'STANDBY',
           metrics: [
-            { label: 'Backlight', value: '0%' },
+            { label: 'Backlight', value: '0 nits' },
             { label: 'SoC Temp', value: '31 °C' },
             { label: 'T-Con Sync', value: 'OFF' },
             { label: 'Power', value: '0.5 W' }
@@ -75,30 +72,37 @@ export function computeTelemetry(categorySlug, isRunning, speed, timeSec) {
   switch (categorySlug) {
     case 'washing-machine': {
       const rpm = Math.round(45 + speed * 1355);
-      const hz = (rpm / 60 * 12).toFixed(1);
-      const watts = Math.round(65 + speed * 420 + ripple * 8);
+      const omega = (2 * Math.PI * rpm) / 60;
+      const drumRadiusM = 0.21;
+      const gForce = ((omega * omega * drumRadiusM) / 9.81).toFixed(1);
+      // 12 pole-pairs (24 poles): f = (RPM * polePairs) / 60
+      const hz = ((rpm * 12) / 60).toFixed(1);
+      const mechWatts = 65 + speed * 420 + ripple * 8;
+      const torqueNm = (mechWatts / Math.max(omega, 1)).toFixed(2);
       const stage = speed < 0.25 ? 'WASH TUMBLE' : speed < 0.6 ? 'RINSE DRAIN' : 'HIGH-RPM SPIN';
       return {
         status: stage,
         metrics: [
           { label: 'Drum Speed', value: `${rpm} RPM` },
+          { label: 'Centrifugal', value: `${gForce} G` },
           { label: '3-Phase PWM', value: `${hz} Hz` },
-          { label: 'Water Temp', value: '40.0 °C' },
-          { label: 'Inverter Power', value: `${watts} W` }
+          { label: 'Shaft Torque', value: `${torqueNm} Nm` }
         ]
       };
     }
     case 'refrigerator': {
       const compRpm = Math.round(1200 + speed * 2400);
-      const evapTemp = (-17.5 - speed * 3.5 + ripple * 0.2).toFixed(1);
-      const bar = (9.5 + speed * 4.2 + ripple * 0.1).toFixed(1);
+      const tEvapC = -17.5 - speed * 3.5 + ripple * 0.2;
+      const tCondC = 38.0 + speed * 7.0;
+      const carnotCop = ((tEvapC + 273.15) / Math.max(tCondC - tEvapC, 1)).toFixed(2);
+      const condBar = (5.2 + speed * 1.4 + ripple * 0.05).toFixed(2);
       return {
         status: 'COOLING CYCLE',
         metrics: [
           { label: 'Compressor', value: `${compRpm} RPM` },
-          { label: 'Evaporator', value: `${evapTemp} °C` },
-          { label: 'Fresh Zone', value: '3.4 °C' },
-          { label: 'Condenser', value: `${bar} bar` }
+          { label: 'Evaporator', value: `${tEvapC.toFixed(1)} °C` },
+          { label: 'R600a High', value: `${condBar} bar` },
+          { label: 'Carnot COP', value: `${carnotCop}` }
         ]
       };
     }
@@ -134,23 +138,17 @@ export function computeTelemetry(categorySlug, isRunning, speed, timeSec) {
   }
 }
 
-/**
- * Returns rotation rule { axis: 'x'|'y'|'z', speedFactor } for a nodeName if it spins in real life.
- */
 export function getNodeSpinRule(nodeName) {
   switch (nodeName) {
-    // Washing machine spinning parts (around Z axis)
     case 'wm_inner_basket':
     case 'wm_rotor':
       return { axis: 'z', factor: 1.0 };
     case 'wm_pump_impeller':
       return { axis: 'z', factor: 2.6 };
-    // Refrigerator spinning parts
     case 'rf_cond_fan_blades':
       return { axis: 'z', factor: 2.8 };
     case 'rf_evap_fan':
       return { axis: 'z', factor: 3.2 };
-    // Air conditioner spinning parts
     case 'ac_blower_impeller':
     case 'ac_fan_rotor':
       return { axis: 'x', factor: 3.4 };
