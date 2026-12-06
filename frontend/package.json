@@ -6,6 +6,8 @@
   "scripts": {
     "dev": "vite --port 5173",
     "build": "vite build",
+    "build:hardened": "vite build && bla-agents harden dist --intensity balanced --exclude \"assets/three.module-*.js\" --apply",
+    "security:inspect": "bla-agents inspect-release dist",
     "preview": "vite preview --port 4173",
     "test": "vitest run"
   },
@@ -21,6 +23,7 @@
   },
   "devDependencies": {
     "@vitejs/plugin-react": "^4.3.4",
+    "bla-agents": "^3.8.0",
     "vite": "^6.0.5",
     "vitest": "^5.1.2"
   }

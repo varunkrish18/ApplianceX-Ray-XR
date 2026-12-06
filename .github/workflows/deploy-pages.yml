@@ -38,7 +38,7 @@ jobs:
         env:
           VITE_BASE_PATH: /ApplianceX-Ray-XR/
           VITE_STATIC_DEMO: 'true'
-        run: npm run build
+        run: npm run build:hardened
 
       - name: Upload GitHub Pages artifact
         uses: actions/upload-pages-artifact@v3
